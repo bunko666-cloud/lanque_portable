@@ -2,6 +2,8 @@
   <img src="assets/lanque-logo.png" alt="lanque（台灣藍鵲）logo" width="200" />
 </p>
 
+[![PostgreSQL 14-19 tests](https://github.com/bunko666-cloud/lanque_portable/actions/workflows/test.yml/badge.svg)](https://github.com/bunko666-cloud/lanque_portable/actions/workflows/test.yml)
+
 # lanque_portable 0.1.2 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
 
 > **English summary.** `lanque_portable` is a pure SQL / PL/pgSQL re-implementation of the
@@ -16,7 +18,7 @@
 > x86_64): a 20,314-case test set gives 20314/20314 matches for Python reference vs Rust, Python reference
 > vs portable, Rust vs portable and Base R vs portable, in all three install modes (max_abs_err = 0).
 > Since 0.1.1 both editions reject infinite `date`/`timestamptz` inputs with the same error (see below).
-> Functional verification only — no performance testing was done. License: Apache License 2.0.
+> Functional verification only — no performance testing was done. License: Apache License 2.0. Supported PostgreSQL versions: 14–19 (tested).
 
 lanque（Rust/pgrx 0.19.5 擴充，[github.com/bunko666-cloud/lanque](https://github.com/bunko666-cloud/lanque)，commit `0ac7873`）提供台灣營業日曆、SLA 工時與 `tstzrange[]` 集合運算函式 `lanque_*`。
 在 Amazon RDS、GCP Cloud SQL 等託管服務上無法安裝自行編譯的 Rust 擴充，而且這些服務也沒有提供 PL/Python、PL/R。
@@ -124,7 +126,7 @@ pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會�
 | 公開函式數 | 17，與 Rust 版一致 |
 | 簽章、預設值、回傳型別、IMMUTABLE / STRICT / PARALLEL | 逐一比對一致（plain 與檔案系統安裝皆比對） |
 | 內建假日資料 | 逐年比對 -5000..5000 共 10001 個年份，假日與補班日全部相同 |
-| PostgreSQL | 在 19.0 驗證 |
+| PostgreSQL | 支援 14–19（已測試）：14.25、15.20、16.16、17.12、18.7、19.0，三種安裝方式（plain、檔案系統 CREATE EXTENSION、pg_tle 1.5.3）的 Python 參考對照全部通過；GitHub Actions 對 PG 14–19 持續測試。 / Supported PostgreSQL versions: 14–19 (tested) |
 | pg_tle | 1.5.3（官方支援 PG 12–19），在 PG 19.0 正式版編譯、安裝、註冊成功 |
 
 ## 驗證
