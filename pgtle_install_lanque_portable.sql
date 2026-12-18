@@ -1,18 +1,48 @@
--- lanque_portable 0.1.0 pg_tle installer
+-- lanque_portable 0.1.1 pg_tle installer
 -- Registers lanque_portable as a Trusted Language Extension (requires pg_tle and pgtle_admin role).
 -- Usage: psql -X -d YOURDB -f pgtle_install_lanque_portable.sql   then: CREATE EXTENSION lanque_portable;
 \set ON_ERROR_STOP on
 SELECT pgtle.install_extension(
 'lanque_portable',
-'0.1.0',
+'0.1.1',
 'lanque_portable: pure SQL/PL/pgSQL portable edition of lanque (Taiwan business calendar, SLA working time, tstzrange algebra)',
 $_lanque_portable_$
--- lanque_portable 0.1.0: pure SQL/PL/pgSQL portable edition of lanque 0.1.0
+-- lanque_portable 0.1.1: pure SQL/PL/pgSQL portable edition of lanque 0.1.1
 -- Same function names, signatures and semantics as the Rust/pgrx lanque extension.
 -- Runs on stock PostgreSQL (LANGUAGE sql / plpgsql only), installable via CREATE EXTENSION or pg_tle.
 
 
 -- ===== internal helpers (prefix lanque_portable_) =====
+-- 0.1.1: reject +/-infinity scalar date / timestamptz inputs (and infinite dates inside holidays / makeup_days).
+CREATE FUNCTION @extschema@.lanque_portable_reject_inf_date(d date, fn_name text, arg text) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
+BEGIN
+  IF d IS NOT NULL AND NOT isfinite(d) THEN
+    RAISE EXCEPTION '%: infinite date is not supported (argument "%")', fn_name, arg
+      USING ERRCODE = 'datetime_field_overflow',
+            HINT = 'Pass a finite date instead of ''infinity'' or ''-infinity''.';
+  END IF;
+END $f$;
+CREATE FUNCTION @extschema@.lanque_portable_reject_inf_ts(ts timestamptz, fn_name text, arg text) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
+BEGIN
+  IF ts IS NOT NULL AND NOT isfinite(ts) THEN
+    RAISE EXCEPTION '%: infinite timestamp is not supported (argument "%")', fn_name, arg
+      USING ERRCODE = 'datetime_field_overflow',
+            HINT = 'Pass a finite timestamp instead of ''infinity'' or ''-infinity''.';
+  END IF;
+END $f$;
+CREATE FUNCTION @extschema@.lanque_portable_reject_inf_darr(a date[], fn_name text, arg text) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
+BEGIN
+  IF a IS NOT NULL AND EXISTS (SELECT 1 FROM unnest(a) x WHERE x IS NOT NULL AND NOT isfinite(x)) THEN
+    RAISE EXCEPTION '%: infinite date is not supported (argument "%")', fn_name, arg
+      USING ERRCODE = 'datetime_field_overflow',
+            HINT = 'Remove ''infinity'' or ''-infinity'' from the holiday/makeup-day array.';
+  END IF;
+END $f$;
+CREATE FUNCTION @extschema@.lanque_portable_reject_inf_cal(holidays date[], makeup_days date[], fn_name text) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
+BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_darr(holidays, fn_name, 'holidays');
+  PERFORM @extschema@.lanque_portable_reject_inf_darr(makeup_days, fn_name, 'makeup_days');
+END $f$;
 CREATE FUNCTION @extschema@.lanque_portable_null_arg(i int) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 BEGIN RAISE EXCEPTION 'argument % must not be null', i; END $f$;
 CREATE FUNCTION @extschema@.lanque_portable_d2i(d date) RETURNS int LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $f$
@@ -720,6 +750,9 @@ DECLARE
   s_loc bigint; e_loc bigint; s_day bigint; e_day bigint; tod bigint;
   l_start timestamp; l_end timestamp; d date; dlast date; di int; w1 bigint; w2 bigint; base bigint;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_ts(start_ts, 'lanque_sla_minutes', 'start_ts');
+  PERFORM @extschema@.lanque_portable_reject_inf_ts(end_ts, 'lanque_sla_minutes', 'end_ts');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_sla_minutes');
   IF start_ts IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF end_ts IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   IF work_start IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(2); END IF;
@@ -805,6 +838,8 @@ DECLARE
   rem numeric; s_loc bigint; cur_day bigint; s_tod bigint; first boolean := true; eff_a bigint; avail numeric;
   d date; di int; base bigint; w1 bigint; w2 bigint; eff bigint; guard int := 0;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_ts(start_ts, 'lanque_sla_add_minutes', 'start_ts');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_sla_add_minutes');
   IF start_ts IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF add_minutes IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   IF work_start IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(2); END IF;
@@ -880,6 +915,8 @@ DECLARE
   h int[]; m int[]; z record; segs bigint[]; nseg int; k int;
   loc bigint; d bigint; tod bigint; dd date; di int; base bigint; w1 bigint; w2 bigint;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_ts(ts, 'lanque_is_working_time', 'ts');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_is_working_time');
   IF ts IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF work_start IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   IF work_end IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(2); END IF;
@@ -998,12 +1035,16 @@ BEGIN
 END $f$;
 CREATE FUNCTION @extschema@.lanque_is_business_day(d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS boolean LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_date(d, 'lanque_is_business_day', 'd');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_is_business_day');
   IF d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   RETURN @extschema@.lanque_portable_is_bd(@extschema@.lanque_portable_d2i(d), @extschema@.lanque_portable_darr(holidays), @extschema@.lanque_portable_darr(makeup_days));
 END $f$;
 CREATE FUNCTION @extschema@.lanque_add_business_days(d date, n integer, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; step int; rem bigint; cur bigint; di int;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_date(d, 'lanque_add_business_days', 'd');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_add_business_days');
   IF d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF n IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   IF n = 0 OR n = (-2147483647 - 1) THEN RETURN d; END IF;  -- Rust: i32::abs(i32::MIN) wraps, loop never runs
@@ -1022,6 +1063,9 @@ BEGIN
 END $f$;
 CREATE FUNCTION @extschema@.lanque_business_days_between(start_d date, end_d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS integer LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_date(start_d, 'lanque_business_days_between', 'start_d');
+  PERFORM @extschema@.lanque_portable_reject_inf_date(end_d, 'lanque_business_days_between', 'end_d');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_business_days_between');
   IF start_d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF end_d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   RETURN @extschema@.lanque_portable_bd_between(@extschema@.lanque_portable_d2i(start_d), @extschema@.lanque_portable_d2i(end_d), @extschema@.lanque_portable_darr(holidays), @extschema@.lanque_portable_darr(makeup_days));
@@ -1029,6 +1073,8 @@ END $f$;
 CREATE FUNCTION @extschema@.lanque_next_business_day(d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; cur bigint;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_date(d, 'lanque_next_business_day', 'd');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_next_business_day');
   IF d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   h := @extschema@.lanque_portable_darr(holidays); m := @extschema@.lanque_portable_darr(makeup_days);
   cur := @extschema@.lanque_portable_d2i(d);
@@ -1041,6 +1087,7 @@ END $f$;
 CREATE FUNCTION @extschema@.lanque_month_end_business_day(year integer, month integer, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; mu bigint; ny int; nm int; first_next date; cur bigint;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_month_end_business_day');
   IF year IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF month IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   mu := CASE WHEN month < 0 THEN month::bigint + 4294967296 ELSE month::bigint END;  -- Rust: month as u32
@@ -1058,6 +1105,9 @@ END $f$;
 CREATE FUNCTION @extschema@.lanque_business_days_series(start_d date, end_d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS SETOF date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; s bigint; e bigint; cur bigint;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_date(start_d, 'lanque_business_days_series', 'start_d');
+  PERFORM @extschema@.lanque_portable_reject_inf_date(end_d, 'lanque_business_days_series', 'end_d');
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_business_days_series');
   IF start_d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(0); END IF;
   IF end_d IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(1); END IF;
   h := @extschema@.lanque_portable_darr(holidays); m := @extschema@.lanque_portable_darr(makeup_days);
@@ -1091,6 +1141,7 @@ CREATE FUNCTION @extschema@.lanque_sla_breach_minutes(start_ts timestamp with ti
  LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE used float8; diff float8;
 BEGIN
+  PERFORM @extschema@.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_sla_breach_minutes');
   IF target_minutes IS NULL THEN PERFORM @extschema@.lanque_portable_null_arg(2); END IF;
   used := @extschema@.lanque_portable_sla_minutes_core(start_ts, end_ts, work_start, work_end, lunch_start, lunch_end, holidays, makeup_days, tz_name);
   diff := used - target_minutes;

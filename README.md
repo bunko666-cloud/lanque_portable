@@ -2,7 +2,7 @@
   <img src="assets/lanque-logo.png" alt="lanque（台灣藍鵲）logo" width="200" />
 </p>
 
-# lanque_portable 0.1.0 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
+# lanque_portable 0.1.1 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
 
 > **English summary.** `lanque_portable` is a pure SQL / PL/pgSQL re-implementation of the
 > [lanque](https://github.com/bunko666-cloud/lanque) extension (Rust/pgrx): Taiwan business calendar
@@ -15,7 +15,7 @@
 > `CREATE EXTENSION` from the filesystem, or `pg_tle`. Verified on PostgreSQL 19.0 (Debian GNU/Linux 13,
 > x86_64): a 20,314-case test set gives 20314/20314 matches for Python reference vs Rust, Python reference
 > vs portable, Rust vs portable and Base R vs portable, in all three install modes (max_abs_err = 0).
-> Known differences are limited to extreme infinite `date`/`timestamptz` inputs (see below).
+> Since 0.1.1 both editions reject infinite `date`/`timestamptz` inputs with the same error (see below).
 > Functional verification only — no performance testing was done. License: Apache License 2.0.
 
 lanque（Rust/pgrx 0.19.5 擴充，[github.com/bunko666-cloud/lanque](https://github.com/bunko666-cloud/lanque)，commit `0ac7873`）提供台灣營業日曆、SLA 工時與 `tstzrange[]` 集合運算函式 `lanque_*`。
@@ -62,6 +62,18 @@ IMMUTABLE / STRICT / PARALLEL SAFE 都與 Rust 版相同，因此可以直接在
 - Rust 版 `lanque` 與 `lanque_portable` 的公開函式同名，**不能安裝在同一個 schema**。要並存時，請把可攜版裝到另一個 schema（例如 `lp`）。
 - pg_tle 註冊的擴充名稱不能和 extension 目錄中已存在的 `.control` 同名，否則 `pgtle.install_extension` 會回報 `control file already exists for the "lanque_portable" extension`。也就是說，同一台伺服器不能同時安裝「檔案系統版」和「pg_tle 版」的 `lanque_portable`。
 
+### 從 0.1.0 升級到 0.1.1
+
+- 檔案系統 `CREATE EXTENSION`：把 0.1.1 的 control 與 SQL（含 `lanque_portable--0.1.0--0.1.1.sql`）複製到 extension 目錄，再執行
+  `ALTER EXTENSION lanque_portable UPDATE TO '0.1.1';`
+- pg_tle：先註冊升級路徑，再升級：
+  ```sql
+  SELECT pgtle.install_update_path('lanque_portable', '0.1.0', '0.1.1', $_$ ... lanque_portable--0.1.0--0.1.1.sql 的內容 ... $_$);
+  ALTER EXTENSION lanque_portable UPDATE TO '0.1.1';
+  ```
+- 一般 SQL 腳本（plain）：在 schema `lanque_portable` 中執行 `lanque_portable--0.1.0--0.1.1.sql`，並把其中的 `@extschema@` 換成 `lanque_portable`；
+  或先解除安裝再執行 0.1.1 的 `install_plain.sql`。
+
 ### 為什麼 relocatable = false
 
 PostgreSQL 只在 **非 relocatable** 的擴充中把 `@extschema@` 換成目標 schema；relocatable 擴充不會替換。
@@ -105,6 +117,7 @@ pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會�
 ## 驗證
 
 - 測試環境：Debian GNU/Linux 13 (trixie)、x86_64、PostgreSQL 19.0 (Debian 19.0-2.pgdg13+1)。
+- `tests/09_regression_infinite_inputs.sql`：0.1.1 無限輸入回歸案例（每個無限輸入都應回報 22008）。
 - `tests/oracle_lanque.py`：純 Python 參考實作，對照 Rust lanque 與 portable，共 20,314 個案例。涵蓋週末、農曆年假與補班日、上下班時間外開始或結束、下班早於上班、同一時刻、NULL、NULL 陣列元素、空／重疊／相鄰區間、區間邊界開閉、無界區間、Asia/Taipei 與其他時區（含日光節約時間的空檔與重複時段、別名）、session TimeZone 切換、跨年、BC 與極端年份、負月份、NaN/±Infinity 等。
 - `tests/r_oracle_lanque.R`：Base R 4.5.0 參考實作（不需額外套件），讀取 `tests/export_cases_for_r.py` 匯出的案例。
 - `tests/compare_report.py`：把兩份摘要合併成逐函式比較表。
@@ -135,28 +148,33 @@ pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會�
 
 所有比較的 max_abs_err 都是 0。
 
-## 與 Rust 版的差異（已知）
+## 0.1.1 變更：無限日期／時間戳輸入
 
-以下都是 `infinity` / `-infinity` 這類極端輸入，20,314 個 oracle 案例不含這些輸入：
+0.1.0 時，`infinity` / `-infinity` 這類極端輸入在 Rust 版與可攜版的行為不一致（20,314 個 oracle 案例不含這些輸入）：
 
-1. **無限日期**：Rust 版把 `infinity` 當成一般的內部整數處理，部分結果會因溢位而繞回。可攜版用 PostgreSQL 的日期運算，無法表示超出範圍的日期。
-   - `lanque_is_business_day('infinity')`：Rust `true`，portable `false`（`'-infinity'` 兩者都是 `true`）。
-   - `lanque_next_business_day('infinity')`：Rust `infinity`，portable `-infinity`。
-   - `lanque_business_days_between('-infinity', '2026-01-01')`：Rust `-1533910105`，portable `1533923676`。
-   - `lanque_add_business_days('infinity', -1)`、`lanque_add_business_days('-infinity', 1)`、`lanque_add_business_days('-infinity', -1)`：Rust 回傳 `5881610-07-10`、`5881610-07-13`、`infinity`，portable 回報 `date out of range`。
-   - `lanque_add_business_days('infinity', 0)`、`('infinity', 1)`、`('-infinity', 0)` 兩者相同。
-2. **無限時間戳**：`lanque_sla_minutes('2026-01-05', 'infinity')` 在 Rust 版有回傳值，portable 回報 `bigint out of range`（`-infinity` 起點兩者相同）。
-3. **無限區間的序列**：`lanque_business_days_series` 以 `infinity` 為上界時，測試中後端因記憶體耗盡被終止（`-infinity` 到 `-infinity` 兩者都回傳 `{-infinity}`）。請勿使用無限端點。
-4. **PL/pgSQL 錯誤多了 CONTEXT 行**：錯誤訊息本身與 SQLSTATE 相同，PL/pgSQL 會另外附上呼叫堆疊。
-5. **效能**：未做任何效能測試，也不宣稱速度。
+- `lanque_is_business_day('infinity')`：Rust `true`，portable `false`。
+- `lanque_next_business_day('infinity')`：Rust `infinity`，portable `-infinity`。
+- `lanque_business_days_between('-infinity', '2026-01-01')`：Rust `-1533910105`，portable `1533923676`。
+- `lanque_add_business_days('infinity', -1)`、`('-infinity', 1)`、`('-infinity', -1)`：Rust 回傳日期，portable 回報 `date out of range`。
+- `lanque_sla_minutes('2026-01-05', 'infinity')`：portable 回報 `bigint out of range`。
+- `lanque_business_days_series` 以 `infinity` 為上界時，可能耗盡記憶體。
 
-時區方面：SLA 函式依 `tz_name` 計算，不受 session `TimeZone` 影響（session 時區只影響顯示），這點與 Rust 版相同。
-Rust 版內建 chrono-tz 0.10.4 的 597 個時區名稱；可攜版以 `lanque_portable_tz` 對照表把每個 chrono-tz 名稱對應到 PostgreSQL 認得、且規則相同的時區名稱，
-因此別名（例如 `Asia/Calcutta`、`US/Eastern`、`Japan`、`Singapore`）也與 Rust 版一致。日光節約時間的重複時段取較早的時刻、不存在的時段以 UTC 解讀，也比照 Rust 版（chrono）的規則。
-不認得的名稱回報 `lanque: unknown timezone '<name>'`。
+**0.1.1 的統一規則（Rust 版 lanque 0.1.1 與 lanque_portable 0.1.1 相同）**：
 
-假日資料：內建 2024（14 天，補班 2024-02-17）、2025（17 天，補班 2025-02-08）、2026（20 天）、2027（18 天），其他年份 `lanque_tw_holidays` 回傳 `{}`，與 Rust 版相同。
-其他年份或其他假日請自行傳入 `holidays` / `makeup_days`。
+- 純量 `date` / `timestamptz` 參數為 `infinity` 或 `-infinity` 時，一律回報錯誤，SQLSTATE `22008`，
+  訊息格式為 `lanque_<函式>: infinite date is not supported (argument "<參數>")`（時間戳為 `infinite timestamp`）。
+- `holidays` / `makeup_days` 陣列中含有無限日期時，同樣回報錯誤（argument 為 `"holidays"` 或 `"makeup_days"`）。
+- 適用函式：`lanque_is_business_day`、`lanque_add_business_days`、`lanque_business_days_between`、`lanque_next_business_day`、
+  `lanque_month_end_business_day`（只有假日陣列）、`lanque_business_days_series`、`lanque_sla_minutes`、`lanque_sla_add_minutes`、
+  `lanque_is_working_time`、`lanque_sla_breach_minutes`。`lanque_tw_holidays` / `lanque_tw_makeup_days` 只接受整數年份，不受影響。
+- 五個區間函式（`lanque_range_merge`、`lanque_range_subtract`、`lanque_range_gaps`、`lanque_range_total_seconds`、
+  `lanque_range_overlap_seconds`）的 `tstzrange` **無界端點仍然支援**，因為區間中的「無限」代表「沒有邊界」，集合運算有明確定義。
+- 理由：無限的日期沒有星期幾，也沒有營業日數，任何數值結果都是任意的；明確報錯比回傳錯誤結果或耗盡記憶體安全。
+
+仍存在的差異：
+
+1. **PL/pgSQL 錯誤多了 CONTEXT 行**：錯誤訊息本身與 SQLSTATE 相同，PL/pgSQL 會另外附上呼叫堆疊。
+2. **效能**：未做任何效能測試，也不宣稱速度。
 
 ## 相關連結
 
