@@ -1,4 +1,4 @@
--- lanque_portable 0.1.1 plain psql installer (no extension directory access needed; no superuser needed if you may CREATE in the database)
+-- lanque_portable 0.1.2 plain psql installer (no extension directory access needed; no superuser needed if you may CREATE in the database)
 -- Usage: psql -X -d YOURDB -f install_plain.sql
 -- Creates schema "lanque_portable" and creates the functions there directly (not registered as an extension).
 -- To use another schema name, replace the identifier lanque_portable below (schema name only) before running.
@@ -38,8 +38,13 @@ BEGIN
   PERFORM lanque_portable.lanque_portable_reject_inf_darr(holidays, fn_name, 'holidays');
   PERFORM lanque_portable.lanque_portable_reject_inf_darr(makeup_days, fn_name, 'makeup_days');
 END $f$;
-CREATE FUNCTION lanque_portable.lanque_portable_null_arg(i int) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
-BEGIN RAISE EXCEPTION 'argument % must not be null', i; END $f$;
+-- 0.1.2: NULL arguments that are not allowed raise SQLSTATE 22004 (null_value_not_allowed)
+-- with the message `<function_name>: argument "<param>" must not be NULL` (same as Rust lanque 0.1.2).
+CREATE FUNCTION lanque_portable.lanque_portable_null_arg(fn_name text, arg_name text) RETURNS void LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
+BEGIN
+  RAISE EXCEPTION '%: argument "%" must not be NULL', fn_name, arg_name
+    USING ERRCODE = '22004';
+END $f$;
 CREATE FUNCTION lanque_portable.lanque_portable_d2i(d date) RETURNS int LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $f$
   SELECT CASE WHEN d = 'infinity'::date THEN 2147483647 WHEN d = '-infinity'::date THEN (-2147483647 - 1) ELSE (d - DATE '2000-01-01') END
 $f$;
@@ -745,16 +750,16 @@ DECLARE
   s_loc bigint; e_loc bigint; s_day bigint; e_day bigint; tod bigint;
   l_start timestamp; l_end timestamp; d date; dlast date; di int; w1 bigint; w2 bigint; base bigint;
 BEGIN
+  IF start_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'start_ts'); END IF;
+  IF end_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'end_ts'); END IF;
+  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'work_start'); END IF;
+  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'work_end'); END IF;
+  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'lunch_start'); END IF;
+  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'lunch_end'); END IF;
+  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_minutes', 'tz_name'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_ts(start_ts, 'lanque_sla_minutes', 'start_ts');
   PERFORM lanque_portable.lanque_portable_reject_inf_ts(end_ts, 'lanque_sla_minutes', 'end_ts');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_sla_minutes');
-  IF start_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF end_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
-  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(2); END IF;
-  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(3); END IF;
-  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(4); END IF;
-  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(5); END IF;
-  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(8); END IF;
   s_us := lanque_portable.lanque_portable_ts_us(start_ts); e_us := lanque_portable.lanque_portable_ts_us(end_ts);
   ws := lanque_portable.lanque_portable_t_us(work_start); we := lanque_portable.lanque_portable_t_us(work_end);
   ls := lanque_portable.lanque_portable_t_us(lunch_start); le := lanque_portable.lanque_portable_t_us(lunch_end);
@@ -833,15 +838,15 @@ DECLARE
   rem numeric; s_loc bigint; cur_day bigint; s_tod bigint; first boolean := true; eff_a bigint; avail numeric;
   d date; di int; base bigint; w1 bigint; w2 bigint; eff bigint; guard int := 0;
 BEGIN
+  IF start_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'start_ts'); END IF;
+  IF add_minutes IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'add_minutes'); END IF;
+  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'work_start'); END IF;
+  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'work_end'); END IF;
+  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'lunch_start'); END IF;
+  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'lunch_end'); END IF;
+  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_add_minutes', 'tz_name'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_ts(start_ts, 'lanque_sla_add_minutes', 'start_ts');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_sla_add_minutes');
-  IF start_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF add_minutes IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
-  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(2); END IF;
-  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(3); END IF;
-  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(4); END IF;
-  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(5); END IF;
-  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(8); END IF;
   IF add_minutes = 'NaN'::float8 OR add_minutes = 'Infinity'::float8 OR add_minutes = '-Infinity'::float8 OR add_minutes < 0.0 THEN
     RAISE EXCEPTION 'lanque: add_minutes must be finite and >= 0';
   END IF;
@@ -910,14 +915,14 @@ DECLARE
   h int[]; m int[]; z record; segs bigint[]; nseg int; k int;
   loc bigint; d bigint; tod bigint; dd date; di int; base bigint; w1 bigint; w2 bigint;
 BEGIN
+  IF ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_working_time', 'ts'); END IF;
+  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_working_time', 'work_start'); END IF;
+  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_working_time', 'work_end'); END IF;
+  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_working_time', 'lunch_start'); END IF;
+  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_working_time', 'lunch_end'); END IF;
+  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_working_time', 'tz_name'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_ts(ts, 'lanque_is_working_time', 'ts');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_is_working_time');
-  IF ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
-  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(2); END IF;
-  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(3); END IF;
-  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(4); END IF;
-  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(7); END IF;
   ws := lanque_portable.lanque_portable_t_us(work_start); we := lanque_portable.lanque_portable_t_us(work_end);
   ls := lanque_portable.lanque_portable_t_us(lunch_start); le := lanque_portable.lanque_portable_t_us(lunch_end);
   IF ws >= we THEN RETURN false; END IF;
@@ -1030,18 +1035,18 @@ BEGIN
 END $f$;
 CREATE FUNCTION lanque_portable.lanque_is_business_day(d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS boolean LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 BEGIN
+  IF d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_is_business_day', 'd'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_date(d, 'lanque_is_business_day', 'd');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_is_business_day');
-  IF d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
   RETURN lanque_portable.lanque_portable_is_bd(lanque_portable.lanque_portable_d2i(d), lanque_portable.lanque_portable_darr(holidays), lanque_portable.lanque_portable_darr(makeup_days));
 END $f$;
 CREATE FUNCTION lanque_portable.lanque_add_business_days(d date, n integer, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; step int; rem bigint; cur bigint; di int;
 BEGIN
+  IF d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_add_business_days', 'd'); END IF;
+  IF n IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_add_business_days', 'n'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_date(d, 'lanque_add_business_days', 'd');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_add_business_days');
-  IF d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF n IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
   IF n = 0 OR n = (-2147483647 - 1) THEN RETURN d; END IF;  -- Rust: i32::abs(i32::MIN) wraps, loop never runs
   h := lanque_portable.lanque_portable_darr(holidays); m := lanque_portable.lanque_portable_darr(makeup_days);
   di := lanque_portable.lanque_portable_d2i(d);
@@ -1058,19 +1063,19 @@ BEGIN
 END $f$;
 CREATE FUNCTION lanque_portable.lanque_business_days_between(start_d date, end_d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS integer LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 BEGIN
+  IF start_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_business_days_between', 'start_d'); END IF;
+  IF end_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_business_days_between', 'end_d'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_date(start_d, 'lanque_business_days_between', 'start_d');
   PERFORM lanque_portable.lanque_portable_reject_inf_date(end_d, 'lanque_business_days_between', 'end_d');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_business_days_between');
-  IF start_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF end_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
   RETURN lanque_portable.lanque_portable_bd_between(lanque_portable.lanque_portable_d2i(start_d), lanque_portable.lanque_portable_d2i(end_d), lanque_portable.lanque_portable_darr(holidays), lanque_portable.lanque_portable_darr(makeup_days));
 END $f$;
 CREATE FUNCTION lanque_portable.lanque_next_business_day(d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; cur bigint;
 BEGIN
+  IF d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_next_business_day', 'd'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_date(d, 'lanque_next_business_day', 'd');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_next_business_day');
-  IF d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
   h := lanque_portable.lanque_portable_darr(holidays); m := lanque_portable.lanque_portable_darr(makeup_days);
   cur := lanque_portable.lanque_portable_d2i(d);
   WHILE NOT lanque_portable.lanque_portable_is_bd(cur::int, h, m) LOOP
@@ -1082,9 +1087,9 @@ END $f$;
 CREATE FUNCTION lanque_portable.lanque_month_end_business_day(year integer, month integer, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; mu bigint; ny int; nm int; first_next date; cur bigint;
 BEGIN
+  IF year IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_month_end_business_day', 'year'); END IF;
+  IF month IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_month_end_business_day', 'month'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_month_end_business_day');
-  IF year IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF month IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
   mu := CASE WHEN month < 0 THEN month::bigint + 4294967296 ELSE month::bigint END;  -- Rust: month as u32
   IF NOT (mu BETWEEN 1 AND 12) THEN RAISE EXCEPTION 'lanque: invalid month %', mu; END IF;
   IF mu = 12 THEN ny := year + 1; nm := 1; ELSE ny := year; nm := mu::int + 1; END IF;
@@ -1100,11 +1105,11 @@ END $f$;
 CREATE FUNCTION lanque_portable.lanque_business_days_series(start_d date, end_d date, holidays date[] DEFAULT ARRAY[]::date[], makeup_days date[] DEFAULT ARRAY[]::date[]) RETURNS SETOF date LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE h int[]; m int[]; s bigint; e bigint; cur bigint;
 BEGIN
+  IF start_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_business_days_series', 'start_d'); END IF;
+  IF end_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_business_days_series', 'end_d'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_date(start_d, 'lanque_business_days_series', 'start_d');
   PERFORM lanque_portable.lanque_portable_reject_inf_date(end_d, 'lanque_business_days_series', 'end_d');
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_business_days_series');
-  IF start_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(0); END IF;
-  IF end_d IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(1); END IF;
   h := lanque_portable.lanque_portable_darr(holidays); m := lanque_portable.lanque_portable_darr(makeup_days);
   s := lanque_portable.lanque_portable_d2i(start_d); e := lanque_portable.lanque_portable_d2i(end_d);
   cur := s;
@@ -1136,8 +1141,15 @@ CREATE FUNCTION lanque_portable.lanque_sla_breach_minutes(start_ts timestamp wit
  LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $f$
 DECLARE used float8; diff float8;
 BEGIN
+  IF start_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'start_ts'); END IF;
+  IF end_ts IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'end_ts'); END IF;
+  IF target_minutes IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'target_minutes'); END IF;
+  IF work_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'work_start'); END IF;
+  IF work_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'work_end'); END IF;
+  IF lunch_start IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'lunch_start'); END IF;
+  IF lunch_end IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'lunch_end'); END IF;
+  IF tz_name IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg('lanque_sla_breach_minutes', 'tz_name'); END IF;
   PERFORM lanque_portable.lanque_portable_reject_inf_cal(holidays, makeup_days, 'lanque_sla_breach_minutes');
-  IF target_minutes IS NULL THEN PERFORM lanque_portable.lanque_portable_null_arg(2); END IF;
   used := lanque_portable.lanque_portable_sla_minutes_core(start_ts, end_ts, work_start, work_end, lunch_start, lunch_end, holidays, makeup_days, tz_name);
   diff := used - target_minutes;
   -- Rust f64::max: NaN is ignored

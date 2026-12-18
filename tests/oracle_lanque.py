@@ -705,6 +705,29 @@ for i, n1 in enumerate(names):
         a = spans_of(range_sets[n1]); b = spans_of(range_sets[n2])
         addcase("lanque_range_overlap_seconds", "%s|%s" % (n1, n2), "SELECT {S}lanque_range_overlap_seconds(%s, %s)" % (rarrlit(range_sets[n1]), rarrlit(range_sets[n2])), ("ok", overlap_seconds(a, b)), "float")
 
+# 0.1.2: NULL arguments that are not allowed raise
+#   <function_name>: argument "<param>" must not be NULL
+# (SQLSTATE 22004). Map the reference message "argument N must not be null" to that form.
+_NULL_ARG_NAMES = {
+    "lanque_is_business_day": ["d", "holidays", "makeup_days"],
+    "lanque_add_business_days": ["d", "n", "holidays", "makeup_days"],
+    "lanque_business_days_between": ["start_d", "end_d", "holidays", "makeup_days"],
+    "lanque_next_business_day": ["d", "holidays", "makeup_days"],
+    "lanque_month_end_business_day": ["year", "month", "holidays", "makeup_days"],
+    "lanque_business_days_series": ["start_d", "end_d", "holidays", "makeup_days"],
+    "lanque_sla_minutes": ["start_ts", "end_ts", "work_start", "work_end", "lunch_start", "lunch_end", "holidays", "makeup_days", "tz_name"],
+    "lanque_sla_add_minutes": ["start_ts", "add_minutes", "work_start", "work_end", "lunch_start", "lunch_end", "holidays", "makeup_days", "tz_name"],
+    "lanque_is_working_time": ["ts", "work_start", "work_end", "lunch_start", "lunch_end", "holidays", "makeup_days", "tz_name"],
+    "lanque_sla_breach_minutes": ["start_ts", "end_ts", "target_minutes", "work_start", "work_end", "lunch_start", "lunch_end", "holidays", "makeup_days", "tz_name"],
+}
+import re as _re
+for _c in CASES:
+    _st, _v = _c["ref"]
+    if _st == "err":
+        _m = _re.fullmatch(r"argument (\d+) must not be null", _v)
+        if _m:
+            _c["ref"] = ("err", '%s: argument "%s" must not be NULL' % (_c["fn"], _NULL_ARG_NAMES[_c["fn"]][int(_m.group(1))]))
+
 # ---------------- run against PostgreSQL ----------------
 import sys, re
 def run_side(schema):

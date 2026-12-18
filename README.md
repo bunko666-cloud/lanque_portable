@@ -2,7 +2,7 @@
   <img src="assets/lanque-logo.png" alt="lanque（台灣藍鵲）logo" width="200" />
 </p>
 
-# lanque_portable 0.1.1 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
+# lanque_portable 0.1.2 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
 
 > **English summary.** `lanque_portable` is a pure SQL / PL/pgSQL re-implementation of the
 > [lanque](https://github.com/bunko666-cloud/lanque) extension (Rust/pgrx): Taiwan business calendar
@@ -61,6 +61,19 @@ IMMUTABLE / STRICT / PARALLEL SAFE 都與 Rust 版相同，因此可以直接在
 
 - Rust 版 `lanque` 與 `lanque_portable` 的公開函式同名，**不能安裝在同一個 schema**。要並存時，請把可攜版裝到另一個 schema（例如 `lp`）。
 - pg_tle 註冊的擴充名稱不能和 extension 目錄中已存在的 `.control` 同名，否則 `pgtle.install_extension` 會回報 `control file already exists for the "lanque_portable" extension`。也就是說，同一台伺服器不能同時安裝「檔案系統版」和「pg_tle 版」的 `lanque_portable`。
+
+### 從 0.1.1 升級到 0.1.2
+
+- 檔案系統 `CREATE EXTENSION`：把 0.1.2 的 control 與 SQL（含 `lanque_portable--0.1.1--0.1.2.sql`）複製到 extension 目錄，再執行
+  `ALTER EXTENSION lanque_portable UPDATE TO '0.1.2';`
+- pg_tle：先註冊 0.1.2 與升級路徑，再升級：
+  ```sql
+  -- 先執行 pgtle_install_lanque_portable.sql（註冊 0.1.2）
+  SELECT pgtle.install_update_path('lanque_portable', '0.1.1', '0.1.2', $_$ ... lanque_portable--0.1.1--0.1.2.sql 的內容 ... $_$);
+  ALTER EXTENSION lanque_portable UPDATE TO '0.1.2';
+  ```
+- 一般 SQL 腳本（plain）：在 schema `lanque_portable` 中執行 `lanque_portable--0.1.1--0.1.2.sql`，並把其中的 `@extschema@` 換成 `lanque_portable`；
+  或先解除安裝再執行 0.1.2 的 `install_plain.sql`。
 
 ### 從 0.1.0 升級到 0.1.1
 
@@ -188,3 +201,17 @@ pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會�
 ## 作者
 
 見 [CONTRIBUTORS.md](CONTRIBUTORS.md)。授權：Apache License 2.0（見 [LICENSE](LICENSE)），與 lanque 相同。
+
+## 0.1.2 變更：NULL 參數的錯誤
+
+從 0.1.2 起，不允許為 NULL 的參數若傳入 NULL，會回報 SQLSTATE `22004`（`null_value_not_allowed`），
+訊息格式為 `<函式名稱>: argument "<參數名稱>" must not be NULL`，與 Rust 版 lanque 0.1.2 完全相同。
+
+```sql
+SELECT lanque_is_business_day(NULL);
+-- ERROR:  lanque_is_business_day: argument "d" must not be NULL
+```
+
+0.1.1 的錯誤是 `P0001: argument N must not be null`（Rust 版則是 `XX000`）。
+NULL 的 `holidays` / `makeup_days` 仍視為空陣列；STRICT 函式傳 NULL 仍回傳 NULL。
+回歸案例：`tests/regression_null_arguments.sql`。
