@@ -1,0 +1,23 @@
+SET statement_timeout = '60s';
+SET temp_file_limit = '1GB';
+SET TimeZone='UTC';
+\pset null '<NULL>'
+select 'ibd inf' k, lanque_is_business_day('infinity'), lanque_is_business_day('-infinity');
+select 'nbd inf' k, lanque_next_business_day('infinity'), lanque_next_business_day('-infinity');
+select 'abd inf' k, lanque_add_business_days('infinity', 1), lanque_add_business_days('infinity', -1), lanque_add_business_days('-infinity', 1), lanque_add_business_days('-infinity', -1), lanque_add_business_days('infinity', 0);
+select 'bdb inf' k, lanque_business_days_between('2026-01-01','infinity'), lanque_business_days_between('-infinity','infinity');
+select 'series inf' k, array(select lanque_business_days_series('2026-01-01','infinity'));
+select 'series -inf' k, array(select lanque_business_days_series('-infinity','-infinity'));
+select 'hol inf' k, lanque_is_business_day('2026-02-13', ARRAY['infinity']::date[]), lanque_business_days_between('2026-02-01','2026-02-28', ARRAY['infinity','-infinity']::date[]);
+select 'null elem makeup' k, lanque_is_business_day('2026-02-14', '{}', ARRAY[NULL,'2026-02-14']::date[]);
+select 'mebd' k, lanque_month_end_business_day(0, 2), lanque_month_end_business_day(-1, 12), lanque_month_end_business_day(2026, 0), lanque_month_end_business_day(2026, -3);
+select 'mebd 294276' k, lanque_month_end_business_day(294276, 12), lanque_month_end_business_day(294276, 11), lanque_month_end_business_day(-4713, 1), lanque_month_end_business_day(-4714, 1);
+select 'breach' k, lanque_sla_breach_minutes('2026-02-13 10:00+08', '2026-02-13 17:00+08', 'NaN'), lanque_sla_breach_minutes('2026-02-13 10:00+08', '2026-02-13 17:00+08', '-Infinity'), lanque_sla_breach_minutes('2026-02-13 10:00+08', '2026-02-13 17:00+08', 'Infinity'), lanque_sla_breach_minutes('2026-02-13 10:00+08', '2026-02-13 17:00+08', NULL);
+select 'add tiny' k, lanque_sla_add_minutes('2026-02-13 10:00+08', 1e-9), lanque_sla_add_minutes('2026-02-13 10:00+08', 0.000000001), lanque_sla_add_minutes('2026-02-13 10:00+08', -0.0);
+select 'sla inf' k, lanque_sla_minutes('-infinity', '2026-02-13 10:00+08'), lanque_sla_minutes('2026-02-13 10:00+08', 'infinity'), lanque_is_working_time('infinity'), lanque_is_working_time('-infinity');
+select 'sla_add inf start' k, lanque_sla_add_minutes('-infinity', 10), lanque_sla_add_minutes('294276-12-31 10:00+00', 600);
+select 'ranges' k, lanque_range_subtract('[2026-01-01,2026-01-10)', ARRAY['[2026-01-02,2026-01-03)', '(,2026-01-01]']::tstzrange[]), lanque_range_subtract('(,)', ARRAY['[2026-01-02,2026-01-03)']::tstzrange[]);
+select 'gaps' k, lanque_range_gaps(ARRAY['[2026-01-02,2026-01-03)']::tstzrange[], '[2026-01-01,2026-01-10)'), lanque_range_overlap_seconds(ARRAY['[2026-01-01,2026-01-03)']::tstzrange[], ARRAY['[2026-01-02,2026-01-05)']::tstzrange[]);
+select 'rm bounds order' k, lanque_range_merge(ARRAY['[2026-01-05,2026-01-06)','[2026-01-01,2026-01-02)','empty','[2026-01-02,2026-01-03)']::tstzrange[]);
+select 'multidim' k, lanque_is_business_day('2026-02-16', ARRAY[['2026-02-16']]::date[]);
+select 'arr lower bound' k, lanque_range_merge('[1:2]={ "[2026-01-01,2026-01-02)", "[2026-01-02,2026-01-03)" }'::tstzrange[]);

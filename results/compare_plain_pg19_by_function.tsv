@@ -1,0 +1,19 @@
+function	cases	py_vs_rust_pass	py_vs_portable_pass	rust_vs_portable_pass	max_abs_err_rust_portable	r_vs_python_pass	r_vs_rust_pass	r_vs_portable_pass	max_abs_err_r_portable
+lanque_is_business_day	606	606	606	606	0.0	606	606	606	0
+lanque_add_business_days	3194	3194	3194	3194	0.0	3194	3194	3194	0
+lanque_business_days_between	5446	5446	5446	5446	0.0	5446	5446	5446	0
+lanque_next_business_day	551	551	551	551	0.0	551	551	551	0
+lanque_month_end_business_day	233	233	233	233	0.0	233	233	233	0
+lanque_business_days_series	71	71	71	71	0.0	71	71	71	0
+lanque_tw_holidays	17	17	17	17	0.0	17	17	17	0
+lanque_tw_makeup_days	17	17	17	17	0.0	17	17	17	0
+lanque_sla_minutes	3279	3279	3279	3279	0.0	3279	3279	3279	0
+lanque_sla_add_minutes	3851	3851	3851	3851	0.0	3851	3851	3851	0
+lanque_is_working_time	1391	1391	1391	1391	0.0	1391	1391	1391	0
+lanque_sla_breach_minutes	406	406	406	406	0.0	406	406	406	0
+lanque_range_merge	58	58	58	58	0.0	58	58	58	0
+lanque_range_total_seconds	58	58	58	58	0.0	58	58	58	0
+lanque_range_subtract	160	160	160	160	0.0	160	160	160	0
+lanque_range_gaps	159	159	159	159	0.0	159	159	159	0
+lanque_range_overlap_seconds	817	817	817	817	0.0	817	817	817	0
+TOTAL	20314	20314	20314	20314		20314	20314	20314	
