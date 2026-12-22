@@ -4,14 +4,14 @@
 
 [![PostgreSQL 14-19 tests](https://github.com/bunko666-cloud/lanque_portable/actions/workflows/test.yml/badge.svg)](https://github.com/bunko666-cloud/lanque_portable/actions/workflows/test.yml)
 
-# lanque_portable 0.1.2 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
+# lanque_portable 0.2.0 — 台灣藍鵲（lanque）的純 SQL / PL/pgSQL 可攜版
 
 > **English summary.** `lanque_portable` is a pure SQL / PL/pgSQL re-implementation of the
 > [lanque](https://github.com/bunko666-cloud/lanque) extension (Rust/pgrx): Taiwan business calendar
 > (weekends, 2024–2027 national holidays and Saturday makeup workdays), SLA working minutes with lunch
 > breaks and time zones, and `tstzrange[]` set algebra. It targets managed PostgreSQL services such as
 > Amazon RDS and GCP Cloud SQL, where user-compiled Rust extensions cannot be installed and PL/Python /
-> PL/R are not offered. All 17 public functions keep exactly the same names, signatures, defaults, return
+> PL/R are not offered. All 18 public functions keep exactly the same names, signatures, defaults, return
 > types, IMMUTABLE and PARALLEL SAFE labels and STRICT/non-STRICT behaviour as the Rust version.
 > It can be installed three ways: a plain `.sql` script that creates a `lanque_portable` schema,
 > `CREATE EXTENSION` from the filesystem, or `pg_tle`. Verified on PostgreSQL 19.0 (Debian GNU/Linux 13,
@@ -95,7 +95,7 @@ PostgreSQL 只在 **非 relocatable** 的擴充中把 `@extschema@` 換成目標
 本腳本以 `@extschema@.` 限定內部輔助函式與時區對照表，所以必須 `relocatable = false`。安裝時可用 `SCHEMA` 指定 schema；若該 schema 不存在要先建立。
 pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會正確替換。
 
-## 函式清單（17 個，與 Rust 版同名同簽章）
+## 函式清單（18 個，與 Rust 版同名同簽章）
 
 | 函式 | 回傳 | STRICT | 語言 |
 |---|---|---|---|
@@ -115,6 +115,7 @@ pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會�
 | `lanque_range_subtract(base tstzrange, cuts tstzrange[])` | tstzrange[] | 是 | sql |
 | `lanque_range_gaps(ranges_in tstzrange[], bounds tstzrange)` | tstzrange[] | 是 | sql |
 | `lanque_range_total_seconds(ranges_in tstzrange[])` | double precision | 是 | sql |
+| `lanque_rrule_expand(dtstart date, rrule text, window_end date DEFAULT NULL, max_results integer DEFAULT 1000)` | date[] | 否 | plpgsql |
 | `lanque_range_overlap_seconds(a tstzrange[], b tstzrange[])` | double precision | 是 | sql |
 
 全部為 IMMUTABLE、PARALLEL SAFE，與 Rust 版相同。內部輔助函式 28 個，名稱以 `lanque_portable_` 開頭；另有時區對照表 `lanque_portable_tz`。
@@ -123,7 +124,7 @@ pg_tle 一律把擴充寫成 `relocatable = false`，所以 pg_tle 路徑也會�
 
 | 項目 | 結果 |
 |---|---|
-| 公開函式數 | 17，與 Rust 版一致 |
+| 公開函式數 | 18，與 Rust 版一致 |
 | 簽章、預設值、回傳型別、IMMUTABLE / STRICT / PARALLEL | 逐一比對一致（plain 與檔案系統安裝皆比對） |
 | 內建假日資料 | 逐年比對 -5000..5000 共 10001 個年份，假日與補班日全部相同 |
 | PostgreSQL | 支援 14–19（已測試）：14.25、15.20、16.16、17.12、18.7、19.0，三種安裝方式（plain、檔案系統 CREATE EXTENSION、pg_tle 1.5.3）的 Python 參考對照全部通過；GitHub Actions 對 PG 14–19 持續測試。 / Supported PostgreSQL versions: 14–19 (tested) |

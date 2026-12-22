@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-22
+
+- 與 Rust 版 lanque 0.2.0 同步：新增 `lanque_rrule_expand(dtstart date, rrule text, window_end date DEFAULT NULL, max_results integer DEFAULT 1000)`，依 RFC 5545 RRULE 展開日期。
+- 支援 FREQ 為 DAILY、WEEKLY、MONTHLY、YEARLY，以及 INTERVAL、COUNT、UNTIL、BYDAY、BYMONTHDAY、BYMONTH、WKST。
+- 公開函式由 17 支增為 18 支。新函式為 IMMUTABLE、PARALLEL SAFE，不是 STRICT，因為 `window_end` 可以是 NULL。
+- `dtstart` 或 `rrule` 為 NULL 時回報 SQLSTATE `22004`。無限日期回報 `22008`。規則不合法回報 `22023`。
+- 新增升級腳本 `lanque_portable--0.1.2--0.2.0.sql`。
+
 ## 0.1.2 — 2026-12-18
 
 - 與 Rust 版 lanque 0.1.2 同步：不允許為 NULL 的參數若傳入 NULL，回報 SQLSTATE `22004`（`null_value_not_allowed`），
